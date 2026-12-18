@@ -132,12 +132,12 @@ class node_notifications,node_seat_lock_queue,node_visitor,node_razorpay,node_ra
 ```mermaid
 stateDiagram-v2
     [*] --> AVAILABLE
-    AVAILABLE --> LOCKED : user holds seat
-    LOCKED --> AVAILABLE : 5 minutes pass
-    LOCKED --> BOOKED : order confirmed
-    BOOKED --> AVAILABLE : ticket cancelled
-    BOOKED --> CHECKED_IN : scanned at entry
-
+    AVAILABLE --> LOCKED: user holds seat
+    LOCKED --> AVAILABLE: 5 minutes pass
+    LOCKED --> BOOKED: order confirmed
+    BOOKED --> AVAILABLE: ticket cancelled
+    BOOKED --> CHECKED_IN: scanned at entry
+```
 
 ## Features
 
