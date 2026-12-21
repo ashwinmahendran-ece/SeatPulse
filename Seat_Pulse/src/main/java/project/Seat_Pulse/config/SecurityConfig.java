@@ -57,10 +57,11 @@ public class SecurityConfig {
                                 "/swagger-resources/**",
                                 "/webjars/**"
                         ).permitAll()
-                        .requestMatchers("/api/events/**").hasRole("ADMIN")
+                        //.requestMatchers("/api/events/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/**", "/api/events/**").hasRole("ADMIN")
                         .requestMatchers("/api/seat/lock", "/api/seat/book-bulk", "/api/bookings/**").authenticated()
                         .anyRequest().authenticated())
-                .httpBasic(Customizer.withDefaults())
+                //.httpBasic(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(jwtfilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
