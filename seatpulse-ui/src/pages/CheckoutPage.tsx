@@ -97,14 +97,14 @@ export default function CheckoutPage() {
         name: 'SeatPulse',
         description: `Premium Seats: ${booking.seatNumbers}`,
         order_id: orderId,
-        handler: async function (response: any) {
+handler: async function (response: any) {
           try {
             toast.loading('Confirming seats securely...', { id: 'verify' });
 
-            await api.seats.confirmOrder({
-              orderId: response.razorpay_order_id,
-              paymentId: response.razorpay_payment_id,
-              userId: user?.userId || user?.id
+            await api.payment.verifyPayment({
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
             });
 
             toast.success('Payment successful! Welcome to SeatPulse.', { id: 'verify' });

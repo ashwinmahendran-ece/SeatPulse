@@ -199,33 +199,33 @@ saveSeatingPlan: async (eventId: number, seats: any[]): Promise<void> => {
         throw new Error('Failed to lock seat. It may have just been taken.');
       }
     },
-bookBulk: async (seatIds: number[], orderId: string): Promise<void> => {
-      try {
-        await apiClient.post('/api/seat/book-bulk', null, {
-          params: {
-            seatIds: seatIds.join(','),
-            orderId: orderId
-          }
-        });
-      } catch (err) {
-        throw new Error('Failed to finalize bulk booking. Seats may have expired.');
-      }
-    },
-    confirmOrder: async (data: { orderId: string; paymentId: string; userId: number }): Promise<void> => {
-      try {
-        await apiClient.post('/api/seat/confirm-order', null, {
-          params: {
-            orderId: data.orderId,
-            paymentId: data.paymentId
-          }
-        });
-      } catch (err: any) {
-        throw new Error(err.response?.data || 'Failed to confirm order and save payment ID.');
-      }
-    }
+// bookBulk: async (seatIds: number[], orderId: string): Promise<void> => {
+//       try {
+//         await apiClient.post('/api/seat/book-bulk', null, {
+//           params: {
+//             seatIds: seatIds.join(','),
+//             orderId: orderId
+//           }
+//         });
+//       } catch (err) {
+//         throw new Error('Failed to finalize bulk booking. Seats may have expired.');
+//       }
+//     },
+//     confirmOrder: async (data: { orderId: string; paymentId: string; userId: number }): Promise<void> => {
+//       try {
+//         await apiClient.post('/api/seat/confirm-order', null, {
+//           params: {
+//             orderId: data.orderId,
+//             paymentId: data.paymentId
+//           }
+//         });
+//       } catch (err: any) {
+//         throw new Error(err.response?.data || 'Failed to confirm order and save payment ID.');
+//       }
+//     }
   },
 
-  payment: {
+payment: {
     createOrder: async (seatIds: number[], amount: number): Promise<string> => {
       try {
         const response = await apiClient.post<{ orderId: string }>('/api/payment/create-order', null, {
@@ -237,11 +237,19 @@ bookBulk: async (seatIds: number[], orderId: string): Promise<void> => {
       }
     },
 
-    verifyPayment: async (paymentData: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }): Promise<void> => {
+    verifyPayment: async (paymentData: {
+      razorpayOrderId: string;
+      razorpayPaymentId: string;
+      razorpaySignature: string;
+    }): Promise<void> => {
       try {
         await apiClient.post('/api/payment/verify', paymentData);
       } catch (err: any) {
-        throw new Error(err.response?.data || 'Payment verification failed on server.');
+        const msg =
+          typeof err.response?.data === 'string'
+            ? err.response.data
+            : err.response?.data?.message || 'Payment verification failed on server.';
+        throw new Error(msg);
       }
     }
   }

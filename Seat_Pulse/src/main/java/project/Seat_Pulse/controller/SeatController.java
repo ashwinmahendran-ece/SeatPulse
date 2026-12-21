@@ -56,63 +56,63 @@ public class SeatController {
 
     @GetMapping("/me")
     public ResponseEntity<List<BookingResponseDto>> getMyBookings(Authentication authentication) {
-        User user = userService.getUserByEmailId(authentication.getName());
-        List<BookingResponseDto> myBookings = seatService.getUserBookings(user.getUserName());
+        long userId = currentUserId(authentication);
+        List<BookingResponseDto> myBookings = seatService.getUserBookings(userId);
         return ResponseEntity.ok(myBookings);
     }
 
     @PostMapping("/cancel")
-    public ResponseEntity<String> cancelTicket(@RequestParam Long seatId, Authentication  authentication){
-        User user = userService.getUserByEmailId(authentication.getName());
-        String response = seatService.cancelBooking(seatId,user.getUserName());
+    public ResponseEntity<String> cancelTicket(@RequestParam Long seatId, Authentication authentication) {
+        long userId = currentUserId(authentication);
+        String response = seatService.cancelBooking(seatId, userId);
         return ResponseEntity.ok(response);
     }
 
-    @PostMapping("/book-bulk")
-    public ResponseEntity<String> bookMultipleSeats(
-            Authentication authentication,
-            @RequestParam List<Long> seatIds,
-            @RequestParam(required = false, defaultValue = "SPX-BULK-ORDER") String orderId) {
+//    @PostMapping("/book-bulk")
+//    public ResponseEntity<String> bookMultipleSeats(
+//            Authentication authentication,
+//            @RequestParam List<Long> seatIds,
+//            @RequestParam(required = false, defaultValue = "SPX-BULK-ORDER") String orderId) {
+//
+//        long userId = currentUserId(authentication);
+//        User user = userService.getUserByEmailId(authentication.getName());
+//
+//        List<String> seatNumbers = new java.util.ArrayList<>();
+//        String eventName = "SeatPulse Event";
+//
+//        for (Long seatId : seatIds) {
+//            bookingProducer.sendBookingRequest(new BookingMessageDto(seatId, userId,orderId));
+//
+//            try {
+//                SeatResponseDto seat = seatService.getSeatById(seatId);
+//                seatNumbers.add(String.valueOf(seat.getSeatNo()));
+//                eventName = seat.getEventName();
+//            } catch (Exception e) {
+//                seatNumbers.add("ID:" + seatId);
+//            }
+//        }
+//
+//        BulkNotificationMessageDto bulkEmailMsg = new BulkNotificationMessageDto(
+//                user.getUserName(),
+//                user.getEmailId(),
+//                eventName,
+//                seatNumbers,
+//                seatIds,
+//                orderId
+//        );
+//        notificationProducer.sendBulkEmailTask(bulkEmailMsg);
+//        return ResponseEntity.accepted().body("Bulk booking requests and grouped email queued successfully!");
+//    }
 
-        long userId = currentUserId(authentication);
-        User user = userService.getUserByEmailId(authentication.getName());
-
-        List<String> seatNumbers = new java.util.ArrayList<>();
-        String eventName = "SeatPulse Event";
-
-        for (Long seatId : seatIds) {
-            bookingProducer.sendBookingRequest(new BookingMessageDto(seatId, userId,orderId));
-
-            try {
-                SeatResponseDto seat = seatService.getSeatById(seatId);
-                seatNumbers.add(String.valueOf(seat.getSeatNo()));
-                eventName = seat.getEventName();
-            } catch (Exception e) {
-                seatNumbers.add("ID:" + seatId);
-            }
-        }
-
-        BulkNotificationMessageDto bulkEmailMsg = new BulkNotificationMessageDto(
-                user.getUserName(),
-                user.getEmailId(),
-                eventName,
-                seatNumbers,
-                seatIds,
-                orderId
-        );
-        notificationProducer.sendBulkEmailTask(bulkEmailMsg);
-        return ResponseEntity.accepted().body("Bulk booking requests and grouped email queued successfully!");
-    }
-
-    @PostMapping("/confirm-order")
-    public ResponseEntity<String> confirmOrder(
-            @RequestParam String orderId,
-            @RequestParam String paymentId,
-            Authentication authentication) {
-
-        long userId = currentUserId(authentication);
-        seatService.confirmOrder(orderId, paymentId, userId);
-
-        return ResponseEntity.ok("Order confirmed and payment ID saved successfully.");
-    }
+//    @PostMapping("/confirm-order")
+//    public ResponseEntity<String> confirmOrder(
+//            @RequestParam String orderId,
+//            @RequestParam String paymentId,
+//            Authentication authentication) {
+//
+//        long userId = currentUserId(authentication);
+//        seatService.confirmOrder(orderId, paymentId, userId);
+//
+//        return ResponseEntity.ok("Order confirmed and payment ID saved successfully.");
+//    }
 }
