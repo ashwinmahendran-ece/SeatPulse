@@ -17,7 +17,6 @@ import project.Seat_Pulse.enums.SeatStatus;
 import project.Seat_Pulse.repository.EventRepository;
 import project.Seat_Pulse.repository.SeatRepository;
 import project.Seat_Pulse.repository.UserRepository;
-
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -149,22 +148,22 @@ public class SeatService {
         }
     }
 
-    public List<BookingResponseDto> getUserBookings(String username) {
-        User user = userRepo.findByUserName(username);
-        if (user == null) throw new RuntimeException("User not found");
+    public List<BookingResponseDto> getUserBookings(Long userId) {
+        User user = userRepo.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
 
         List<Seat> userSeats = seatRepo.findByLockedBy_UserIdAndStatus(user.getUserId(), SeatStatus.BOOKED);
         return userSeats.stream().map(seat -> new BookingResponseDto(
                 seat.getEvent().getEventId(), seat.getEvent().getEventName(),
                 seat.getEvent().getEventStartTime(), seat.getSeatNo(),
-                seat.getStatus().name(), seat.getSeatId(),seat.getEvent().getLocation(),seat.getEvent().getVenue(),
-                seat.getOrderId(),seat.getPrice()
+                seat.getStatus().name(), seat.getSeatId(), seat.getEvent().getLocation(), seat.getEvent().getVenue(),
+                seat.getOrderId(), seat.getPrice()
         )).toList();
     }
 
-    public String cancelBooking(Long seatId, String username) {
+    public String cancelBooking(Long seatId, Long userId) {
         Seat seat = seatRepo.findById(seatId).orElseThrow(() -> new RuntimeException("Seat not found"));
-        if (seat.getLockedBy() == null || !seat.getLockedBy().getUserName().equals(username)) {
+        if (seat.getLockedBy() == null || !(seat.getLockedBy().getUserId().equals(userId))) {
             throw new RuntimeException("Unauthorized: You do not own this ticket!");
         }
         if (seat.getStatus() != SeatStatus.BOOKED) {
