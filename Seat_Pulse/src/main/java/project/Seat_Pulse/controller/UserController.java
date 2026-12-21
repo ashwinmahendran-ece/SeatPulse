@@ -12,6 +12,7 @@ import project.Seat_Pulse.DTOs.ForgotPasswordDtos;
 import project.Seat_Pulse.DTOs.UserRegistrationDto;
 import project.Seat_Pulse.DTOs.UserResponseDto;
 import project.Seat_Pulse.Entity.User;
+import project.Seat_Pulse.config.RateLimitConfig;
 import project.Seat_Pulse.repository.UserRepository;
 import project.Seat_Pulse.service.JwtService;
 import project.Seat_Pulse.service.TokenBlacklistService;
@@ -35,19 +36,18 @@ public class UserController {
     private final StringRedisTemplate redisTemplate;
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
+    private final RateLimitConfig rateLimitConfig;
 
-    public UserController(UserService userService, TokenBlacklistService tokenBlacklistService, JwtService jwtService,
-                          OtpService otpService, RabbitTemplate rabbitTemplate, StringRedisTemplate redisTemplate,
-                          PasswordEncoder passwordEncoder, UserRepository userRepository){
+    public UserController(UserService userService, TokenBlacklistService tokenBlacklistService, JwtService jwtService, OtpService otpService, RabbitTemplate rabbitTemplate, StringRedisTemplate redisTemplate, PasswordEncoder passwordEncoder, UserRepository userRepository, RateLimitConfig rateLimitConfig) {
         this.userService = userService;
         this.tokenBlacklistService = tokenBlacklistService;
         this.jwtService = jwtService;
-
         this.otpService = otpService;
         this.rabbitTemplate = rabbitTemplate;
         this.redisTemplate = redisTemplate;
         this.passwordEncoder = passwordEncoder;
         this.userRepository = userRepository;
+        this.rateLimitConfig = rateLimitConfig;
     }
 
     @PostMapping("/register")
@@ -85,30 +85,40 @@ public class UserController {
     }
 
     @PostMapping("/forgot-password/send-otp")
-    public ResponseEntity<?> sendOtp(@RequestBody ForgotPasswordDtos.SendOtpRequest request) {
-        User user = userRepository.findByEmailId(request.getEmail());
+    public ResponseEntity<?> sendOtp(@RequestBody ForgotPasswordDtos.SendOtpRequest request,
+                                     HttpServletRequest httpRequest) {
+        String normalizedEmail = request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase();
+        String clientIp = resolveClientIp(httpRequest);
+
+        if (!rateLimitConfig.allowOtpSend(normalizedEmail, clientIp)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("message", "Too many OTP requests. Please try again in 15 minutes."));
+        }
+
+        User user = userRepository.findByEmailId(normalizedEmail);
         if (user == null) {
             return ResponseEntity.ok(Map.of("message", "If the email is registered, an OTP has been sent."));
         }
 
-        String otp = otpService.generateAndSaveOtp(request.getEmail());
+        String otp = otpService.generateAndSaveOtp(normalizedEmail);
         rabbitTemplate.convertAndSend(
                 RabbitMQConfig.OTP_EXCHANGE,
                 RabbitMQConfig.OTP_ROUTING_KEY,
-                new OtpEmailEvent(request.getEmail(), otp)
+                new OtpEmailEvent(normalizedEmail, otp)
         );
         return ResponseEntity.ok(Map.of("message", "OTP sent successfully."));
     }
 
     @PostMapping("/forgot-password/verify-otp")
     public ResponseEntity<?> verifyOtp(@RequestBody ForgotPasswordDtos.VerifyOtpRequest request) {
-        boolean isValid = otpService.validateOtp(request.getEmail(), request.getOtp());
+        String normalizedEmail = request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase();
+        boolean isValid = otpService.verifyOtp(normalizedEmail, request.getOtp());
 
         if (!isValid) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("message", "Invalid or expired OTP."));
         }
-        String grantKey = "RESET_GRANTED:" + request.getEmail();
+        String grantKey = "RESET_GRANTED:" + normalizedEmail;
         redisTemplate.opsForValue().set(grantKey, "true", 5, TimeUnit.MINUTES);
 
         return ResponseEntity.ok(Map.of("message", "OTP verified. Proceed to reset password."));
@@ -116,14 +126,15 @@ public class UserController {
 
     @PostMapping("/forgot-password/reset")
     public ResponseEntity<?> resetPassword(@RequestBody ForgotPasswordDtos.ResetPasswordRequest request) {
-
-        String grantKey = "RESET_GRANTED:" + request.getEmail();
+        String normalizedEmail = request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase();
+        String grantKey = "RESET_GRANTED:" + normalizedEmail;
         String isGranted = redisTemplate.opsForValue().get(grantKey);
         if (isGranted == null) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(Map.of("message", "Password reset session expired or invalid. Please verify OTP again."));
         }
-        User user = userRepository.findByEmailId(request.getEmail());
+
+        User user = userRepository.findByEmailId(normalizedEmail);
         if (user == null) {
             throw new RuntimeException("User not found");
         }
@@ -131,5 +142,13 @@ public class UserController {
         userRepository.save(user);
         redisTemplate.delete(grantKey);
         return ResponseEntity.ok(Map.of("message", "Password reset successfully."));
+    }
+
+    private String resolveClientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 }
