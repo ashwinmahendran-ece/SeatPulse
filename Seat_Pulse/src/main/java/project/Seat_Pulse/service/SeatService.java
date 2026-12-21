@@ -199,9 +199,21 @@ public class SeatService {
     }
 
     @Transactional
-    public void saveSeatsForEvent(Long eventId, List<SeatDto> seatDtos) {
+    public void saveSeatsForEvent(Long eventId, List<SeatDto> seatDtos, String organizerEmail) {
+        if (seatDtos == null || seatDtos.isEmpty() || seatDtos.size() > 20_000) {
+            throw new IllegalArgumentException("Seat list must contain between 1 and 20000 seats.");
+        }
+
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new RuntimeException("Event not found"));
+
+        if (event.getOrganizer() == null || !event.getOrganizer().getEmailId().equals(organizerEmail)) {
+            throw new org.springframework.security.access.AccessDeniedException("Not authorized to modify seats for this event.");
+        }
+
+        if (seatRepo.existsByEvent_EventIdAndStatusNot(eventId, SeatStatus.AVAILABLE)) {
+            throw new IllegalStateException("Cannot replace seating plan while seats are locked, booked, or checked in.");
+        }
 
         seatRepo.deleteByEvent(event);
         seatRepo.flush();

@@ -10,7 +10,6 @@ import project.Seat_Pulse.Entity.Event;
 import project.Seat_Pulse.service.CancellationProducer;
 import project.Seat_Pulse.service.EventService;
 import project.Seat_Pulse.service.SeatService;
-
 import java.util.List;
 
 @RestController
@@ -54,9 +53,9 @@ public class EventController {
     }
 
     @PostMapping("/{eventId}/cancel")
-    public ResponseEntity<String> cancelEvent(@PathVariable("eventId") Long eventId) {
-        eventService.cancelEntireEvent(eventId);
-        return ResponseEntity.ok("Event cancelled. Refunds processed and emails dispatched.");
+    public ResponseEntity<String> cancelEvent(@PathVariable Long eventId, Authentication authentication) {
+        eventService.cancelEntireEvent(eventId, authentication.getName());
+        return ResponseEntity.ok("Event cancelled successfully.");
     }
 
     @GetMapping("/event/{eventId}")
@@ -67,10 +66,10 @@ public class EventController {
 
     @PostMapping("/{eventId}/seats")
     public ResponseEntity<String> saveEventSeats(
-            @PathVariable("eventId") Long eventId,
-            @RequestBody SeatCreationRequestDto request
-    ) {
-        seatService.saveSeatsForEvent(eventId, request.getSeats());
-        return ResponseEntity.ok("Seating map saved successfully.");
+            @PathVariable Long eventId,
+            @jakarta.validation.Valid @RequestBody SeatCreationRequestDto request,
+            Authentication authentication) {
+        seatService.saveSeatsForEvent(eventId, request.getSeats(), authentication.getName());
+        return ResponseEntity.ok("Seating plan saved successfully.");
     }
 }

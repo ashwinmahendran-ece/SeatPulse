@@ -51,4 +51,6 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
 
     @Query("SELECT COUNT(DISTINCT s.lockedBy.userId) FROM Seat s WHERE s.status = 'BOOKED' AND s.event.organizer.userId = :organizerId")
     long countUniqueCustomersByOrganizer(@Param("organizerId") Long organizerId);
+
+    boolean existsByEvent_EventIdAndStatusNot(Long eventId, SeatStatus status);
 }

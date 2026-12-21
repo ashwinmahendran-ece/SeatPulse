@@ -112,10 +112,13 @@ public class EventService {
 
     @Transactional
     @CacheEvict(value = "eventsCache", allEntries = true)
-    public void cancelEntireEvent(Long eventId) {
+    public void cancelEntireEvent(Long eventId, String organizerEmail) {
         Event event = eventRepo.findById(eventId)
                 .orElseThrow(() -> new RuntimeException("Event not found"));
 
+        if (event.getOrganizer() == null || !event.getOrganizer().getEmailId().equals(organizerEmail)) {
+            throw new org.springframework.security.access.AccessDeniedException("Not authorized to cancel this event.");
+        }
         if (event.getStatus() == EventStatus.CANCELLED) {
             throw new IllegalStateException("Event is already cancelled");
         }
