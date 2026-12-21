@@ -2,10 +2,13 @@ package project.Seat_Pulse.controller;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import project.Seat_Pulse.DTOs.PaymentVerificationDto;
+import project.Seat_Pulse.service.IdempotencyService;
 import project.Seat_Pulse.service.PaymentService;
 import project.Seat_Pulse.service.SeatService;
 import project.Seat_Pulse.service.UserService;
@@ -21,22 +24,17 @@ public class PaymentController {
     private final PaymentService paymentService;
     private final SeatService seatService;
     private final UserService userService;
+    private final IdempotencyService idempotencyService;
 
-    // Legacy constructor kept commented for reference:
-    // public PaymentController(SeatService seatService, UserService userService) {
-    //     this.seatService = seatService;
-    //     this.userService = userService;
-    // }
-
-    public PaymentController(PaymentService paymentService, SeatService seatService, UserService userService) {
+    public PaymentController(PaymentService paymentService,
+                             SeatService seatService,
+                             UserService userService,
+                             IdempotencyService idempotencyService) {
         this.paymentService = paymentService;
         this.seatService = seatService;
         this.userService = userService;
+        this.idempotencyService = idempotencyService;
     }
-
-    // Legacy inline createOrder kept commented for reference:
-    // @PostMapping("/create-order")
-    // public Map<String, String> createOrder(@RequestParam List<Long> seatIds, @RequestParam Double amount) throws Exception { ... }
 
     @PostMapping("/create-order")
     public ResponseEntity<?> createOrder(
@@ -49,12 +47,30 @@ public class PaymentController {
 
     @PostMapping("/verify")
     public ResponseEntity<?> verifyPayment(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody PaymentVerificationDto dto,
             Authentication authentication) {
         try {
-            Map<String, Object> result = paymentService.verifyAndBindOrder(authentication.getName(), dto);
-            return ResponseEntity.ok(result);
-        } catch (org.springframework.security.access.AccessDeniedException ex) {
+            String caller = authentication.getName();
+            String canonicalPayload = dto.getRazorpayOrderId() + ":"
+                    + dto.getRazorpayPaymentId() + ":"
+                    + dto.getRazorpaySignature();
+
+            IdempotencyService.IdempotencyOutcome outcome = idempotencyService.executeJson(
+                    caller,
+                    "payment-verify",
+                    idempotencyKey,
+                    canonicalPayload,
+                    () -> paymentService.verifyAndBindOrder(caller, dto)
+            );
+
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Idempotent-Replayed", String.valueOf(outcome.replayed()))
+                    .body(outcome.responseJson());
+        } catch (IdempotencyService.IdempotencyConflictException ex) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", ex.getMessage()));
+        } catch (AccessDeniedException ex) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", ex.getMessage()));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", ex.getMessage()));
