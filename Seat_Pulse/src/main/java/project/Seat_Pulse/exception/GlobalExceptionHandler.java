@@ -1,46 +1,81 @@
 package project.Seat_Pulse.exception;
 
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import project.Seat_Pulse.service.IdempotencyService;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(IdempotencyService.IdempotencyConflictException.class)
+    public ResponseEntity<Map<String, String>> handleIdempotencyConflict(
+            IdempotencyService.IdempotencyConflictException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(Map.of(
+                        "error", "IDEMPOTENCY_CONFLICT",
+                        "message", ex.getMessage()
+                ));
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> handleOptimisticLockConflict(
+            ObjectOptimisticLockingFailureException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(Map.of(
+                        "error", "SEAT_LOCK_CONFLICT",
+                        "message", "Seat state changed concurrently. Refresh and retry."
+                ));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, String>> handleValidationException(
+            MethodArgumentNotValidException ex) {
+
+        Map<String, String> errors = new HashMap<>();
+
+        ex.getBindingResult().getFieldErrors().forEach(error -> {
+            String fieldName = error.getField();
+            String errorMessage = error.getDefaultMessage();
+
+            errors.put(fieldName, errorMessage != null
+                    ? errorMessage
+                    : "Invalid field value");
+        });
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(errors);
+    }
 
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ErrorResponse> handleRuntimeException(RuntimeException ex) {
 
-
         ex.printStackTrace();
-        ErrorResponse error = new ErrorResponse(LocalDateTime.now(), ex.getMessage(), HttpStatus.BAD_REQUEST.value());
 
-        return new ResponseEntity<>(error,HttpStatus.BAD_REQUEST);
-        }
+        ErrorResponse error = new ErrorResponse(
+                LocalDateTime.now(),
+                "An unexpected error occurred.",
+                HttpStatus.INTERNAL_SERVER_ERROR.value()
+        );
 
-        @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String,String>> handleValidationException(MethodArgumentNotValidException ex){
-           HashMap<String,String> errors = new HashMap<>();
-
-           ex.getBindingResult().getFieldErrors().forEach(error -> {
-               String fieldName = error.getField();
-               String errorMessage = error.getDefaultMessage();
-               errors.put(fieldName,errorMessage);
-            });
-
-           return new ResponseEntity<>(errors,HttpStatus.BAD_REQUEST);
-        }
-
-        @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-        public ResponseEntity<String> handleOptimisticLockingFailure(ObjectOptimisticLockingFailureException ex) {
-            return ResponseEntity.status(409).body("This seat was just booked by another user. Please select a different seat.");
-        }
-
+        return ResponseEntity
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(error);
+    }
 }
-

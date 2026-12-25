@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.CacheManager;
 import jakarta.transaction.Transactional;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import project.Seat_Pulse.DTOs.*;
 import project.Seat_Pulse.Entity.Event;
@@ -17,6 +18,8 @@ import project.Seat_Pulse.enums.SeatStatus;
 import project.Seat_Pulse.repository.EventRepository;
 import project.Seat_Pulse.repository.SeatRepository;
 import project.Seat_Pulse.repository.UserRepository;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -38,16 +41,17 @@ public class SeatService {
     private final SeatLockProducer seatLockProducer;
     private final CacheManager cacheManager;
     private final EventRepository eventRepository;
+    private final StringRedisTemplate stringRedisTemplate;
+    private static final String SEAT_MAP_CACHE_PREFIX = "SEAT_MAP:EVENT:";
 
-    public SeatService(SeatRepository seatRepo, UserRepository userRepo,
-                       NotificationProducer notificationProducer, SeatLockProducer seatLockProducer,
-                       CacheManager cacheManager, EventRepository eventRepository){
+    public SeatService(SeatRepository seatRepo, UserRepository userRepo, NotificationProducer notificationProducer, SeatLockProducer seatLockProducer, CacheManager cacheManager, EventRepository eventRepository, StringRedisTemplate stringRedisTemplate) {
         this.seatRepo = seatRepo;
         this.userRepo = userRepo;
         this.notificationProducer = notificationProducer;
         this.seatLockProducer = seatLockProducer;
         this.cacheManager = cacheManager;
         this.eventRepository = eventRepository;
+        this.stringRedisTemplate = stringRedisTemplate;
     }
 
     @Transactional
@@ -288,5 +292,39 @@ public class SeatService {
                 user.getUserName(), user.getEmailId(), eventName, seatNumbers, seatIds, orderId
         );
         notificationProducer.sendBulkEmailTask(bulkEmailMsg);
+    }
+
+    @Transactional
+    public int releaseHoldIfMatching(Long eventId, Long userId, List<Long> seatIds, String holdToken) {
+        if (eventId == null || holdToken == null || seatIds == null || seatIds.isEmpty()) {
+            return 0;
+        }
+        int updated = seatRepo.releaseHoldIfMatching(eventId, userId, seatIds, holdToken);
+        if (updated > 0) {
+            evictSeatMapCache(List.of(eventId));
+        }
+        return updated;
+    }
+
+    @Scheduled(fixedDelayString = "${seatpulse.holds.sweep-ms:60000}")
+    @Transactional
+    public void sweepExpiredHolds() {
+        Instant cutoff = Instant.now();
+        List<Long> affectedEventIds = seatRepo.findEventIdsWithExpiredHolds(cutoff);
+        if (affectedEventIds.isEmpty()) {
+            return;
+        }
+        int released = seatRepo.releaseExpiredHoldsBefore(cutoff);
+        if (released > 0) {
+            evictSeatMapCache(affectedEventIds);
+        }
+    }
+
+    private void evictSeatMapCache(List<Long> eventIds) {
+        for (Long eventId : eventIds) {
+            if (eventId != null) {
+                stringRedisTemplate.delete(SEAT_MAP_CACHE_PREFIX + eventId);
+            }
+        }
     }
 }

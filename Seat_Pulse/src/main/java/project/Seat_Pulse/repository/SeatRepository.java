@@ -10,6 +10,7 @@ import project.Seat_Pulse.Entity.Event;
 import project.Seat_Pulse.Entity.Seat;
 import project.Seat_Pulse.enums.SeatStatus;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -53,4 +54,48 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     long countUniqueCustomersByOrganizer(@Param("organizerId") Long organizerId);
 
     boolean existsByEvent_EventIdAndStatusNot(Long eventId, SeatStatus status);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Seat s
+               SET s.status = 'AVAILABLE',
+                   s.holdToken = NULL,
+                   s.lockedByUserId = NULL,
+                   s.holdExpiresAt = NULL,
+                   s.version = s.version + 1
+             WHERE s.event.id = :eventId
+               AND s.id IN :seatIds
+               AND s.status IN ('LOCKED', 'HELD')
+               AND s.holdToken = :holdToken
+               AND (:userId IS NULL OR s.lockedByUserId = :userId)
+            """)
+    int releaseHoldIfMatching(
+            @Param("eventId") Long eventId,
+            @Param("userId") Long userId,
+            @Param("seatIds") List<Long> seatIds,
+            @Param("holdToken") String holdToken
+    );
+
+    @Query("""
+            SELECT DISTINCT s.event.id
+              FROM Seat s
+             WHERE s.status IN ('LOCKED', 'HELD')
+               AND s.holdExpiresAt IS NOT NULL
+               AND s.holdExpiresAt < :cutoff
+            """)
+    List<Long> findEventIdsWithExpiredHolds(@Param("cutoff") Instant cutoff);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Seat s
+               SET s.status = 'AVAILABLE',
+                   s.holdToken = NULL,
+                   s.lockedByUserId = NULL,
+                   s.holdExpiresAt = NULL,
+                   s.version = s.version + 1
+             WHERE s.status IN ('LOCKED', 'HELD')
+               AND s.holdExpiresAt IS NOT NULL
+               AND s.holdExpiresAt < :cutoff
+            """)
+    int releaseExpiredHoldsBefore(@Param("cutoff") Instant cutoff);
 }
