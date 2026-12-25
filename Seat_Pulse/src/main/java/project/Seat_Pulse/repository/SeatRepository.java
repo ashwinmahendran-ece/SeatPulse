@@ -58,44 +58,40 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE Seat s
-               SET s.status = 'AVAILABLE',
-                   s.holdToken = NULL,
-                   s.lockedByUserId = NULL,
-                   s.holdExpiresAt = NULL,
+               SET s.status = project.Seat_Pulse.enums.SeatStatus.AVAILABLE,
+                   s.lockedBy = NULL,
+                   s.lockedAt = NULL,
                    s.version = s.version + 1
-             WHERE s.event.id = :eventId
-               AND s.id IN :seatIds
-               AND s.status IN ('LOCKED', 'HELD')
-               AND s.holdToken = :holdToken
-               AND (:userId IS NULL OR s.lockedByUserId = :userId)
+             WHERE s.event.eventId = :eventId
+               AND s.seatId IN :seatIds
+               AND s.status = project.Seat_Pulse.enums.SeatStatus.LOCKED
+               AND (:userId IS NULL OR s.lockedBy.userId = :userId)
             """)
     int releaseHoldIfMatching(
             @Param("eventId") Long eventId,
             @Param("userId") Long userId,
-            @Param("seatIds") List<Long> seatIds,
-            @Param("holdToken") String holdToken
+            @Param("seatIds") List<Long> seatIds
     );
 
     @Query("""
-            SELECT DISTINCT s.event.id
+            SELECT DISTINCT s.event.eventId
               FROM Seat s
-             WHERE s.status IN ('LOCKED', 'HELD')
-               AND s.holdExpiresAt IS NOT NULL
-               AND s.holdExpiresAt < :cutoff
+             WHERE s.status = project.Seat_Pulse.enums.SeatStatus.LOCKED
+               AND s.lockedAt IS NOT NULL
+               AND s.lockedAt < :cutoff
             """)
-    List<Long> findEventIdsWithExpiredHolds(@Param("cutoff") Instant cutoff);
+    List<Long> findEventIdsWithExpiredHolds(@Param("cutoff") java.time.LocalDateTime cutoff);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE Seat s
-               SET s.status = 'AVAILABLE',
-                   s.holdToken = NULL,
-                   s.lockedByUserId = NULL,
-                   s.holdExpiresAt = NULL,
+               SET s.status = project.Seat_Pulse.enums.SeatStatus.AVAILABLE,
+                   s.lockedBy = NULL,
+                   s.lockedAt = NULL,
                    s.version = s.version + 1
-             WHERE s.status IN ('LOCKED', 'HELD')
-               AND s.holdExpiresAt IS NOT NULL
-               AND s.holdExpiresAt < :cutoff
+             WHERE s.status = project.Seat_Pulse.enums.SeatStatus.LOCKED
+               AND s.lockedAt IS NOT NULL
+               AND s.lockedAt < :cutoff
             """)
-    int releaseExpiredHoldsBefore(@Param("cutoff") Instant cutoff);
+    int releaseExpiredHoldsBefore(@Param("cutoff") java.time.LocalDateTime cutoff);
 }

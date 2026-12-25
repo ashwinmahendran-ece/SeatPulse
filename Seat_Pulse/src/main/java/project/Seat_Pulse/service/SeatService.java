@@ -296,10 +296,10 @@ public class SeatService {
 
     @Transactional
     public int releaseHoldIfMatching(Long eventId, Long userId, List<Long> seatIds, String holdToken) {
-        if (eventId == null || holdToken == null || seatIds == null || seatIds.isEmpty()) {
+        if (eventId == null || seatIds == null || seatIds.isEmpty()) {
             return 0;
         }
-        int updated = seatRepo.releaseHoldIfMatching(eventId, userId, seatIds, holdToken);
+        int updated = seatRepo.releaseHoldIfMatching(eventId, userId, seatIds);
         if (updated > 0) {
             evictSeatMapCache(List.of(eventId));
         }
@@ -309,7 +309,7 @@ public class SeatService {
     @Scheduled(fixedDelayString = "${seatpulse.holds.sweep-ms:60000}")
     @Transactional
     public void sweepExpiredHolds() {
-        Instant cutoff = Instant.now();
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(10);
         List<Long> affectedEventIds = seatRepo.findEventIdsWithExpiredHolds(cutoff);
         if (affectedEventIds.isEmpty()) {
             return;
