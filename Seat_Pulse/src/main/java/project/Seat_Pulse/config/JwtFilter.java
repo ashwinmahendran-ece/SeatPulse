@@ -64,4 +64,17 @@ public class JwtFilter extends OncePerRequestFilter {
 
         filterChain.doFilter(request, response);
     }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && path.startsWith(contextPath)) {
+            path = path.substring(contextPath.length());
+        }
+        return path.startsWith("/api/auth/")
+                || path.equals("/api/auth")
+                || path.startsWith("/api/webhooks/razorpay")
+                || path.startsWith("/actuator/health");
+    }
 }
