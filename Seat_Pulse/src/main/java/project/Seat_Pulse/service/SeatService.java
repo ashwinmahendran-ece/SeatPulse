@@ -180,7 +180,13 @@ public class SeatService {
             try {
                 RazorpayClient razorpay = new RazorpayClient(razorpayKeyId, razorpayKeySecret);
                 JSONObject refundRequest = new JSONObject();
-                int refundAmountInPaise = seat.getPrice().intValue()*100;
+                if (seat.getPrice() == null) {
+                    throw new IllegalStateException("Cannot refund seat with null price.");
+                }
+                long refundAmountInPaise = seat.getPrice()
+                        .multiply(java.math.BigDecimal.valueOf(100))
+                        .setScale(0, java.math.RoundingMode.HALF_UP)
+                        .longValueExact();
                 refundRequest.put("amount",refundAmountInPaise);
                 Refund refund = razorpay.payments.refund(seat.getPaymentId(), refundRequest);
                 System.out.println("Refund successful for Seat ID " + seatId + ". Refund ID: " + refund.get("id"));
