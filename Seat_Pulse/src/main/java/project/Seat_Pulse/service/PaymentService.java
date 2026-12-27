@@ -10,6 +10,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import project.Seat_Pulse.DTOs.PaymentVerificationDto;
+import project.Seat_Pulse.Entity.User;
+import project.Seat_Pulse.repository.UserRepository;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,16 +28,19 @@ public class PaymentService {
 
     private final StringRedisTemplate redisTemplate;
     private final SeatService seatService;
+    private final UserRepository userRepository;
     private final String keyId;
     private final String keySecret;
 
     public PaymentService(
             StringRedisTemplate redisTemplate,
             SeatService seatService,
+            UserRepository userRepository,
             @Value("${razorpay.key.id}") String keyId,
             @Value("${razorpay.key.secret}") String keySecret) {
         this.redisTemplate = redisTemplate;
         this.seatService = seatService;
+        this.userRepository = userRepository;
         this.keyId = keyId;
         this.keySecret = keySecret;
     }
@@ -105,6 +110,9 @@ public class PaymentService {
         }
 
         String boundRecord = redisTemplate.opsForValue().get(ORDER_BIND_PREFIX + orderId);
+        User user = userRepository.findByEmailIdIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new IllegalStateException("User not found for verified order: " + normalizedEmail));
+        seatService.confirmOrder(orderId, paymentId, user.getUserId());
         if (boundRecord == null) {
             throw new IllegalArgumentException("Unknown or expired Razorpay order.");
         }

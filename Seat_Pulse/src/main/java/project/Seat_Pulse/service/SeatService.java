@@ -271,8 +271,21 @@ public class SeatService {
         User user = userRepo.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
+        List<Seat> alreadyBookedForOrder = seatRepo.findByOrderId(orderId);
+        if (!alreadyBookedForOrder.isEmpty()) {
+            boolean allOwnedAndBooked = alreadyBookedForOrder.stream()
+                    .allMatch(s -> s.getStatus() == SeatStatus.BOOKED
+                            && s.getLockedBy() != null
+                            && s.getLockedBy().getUserId().equals(userId));
+            if (allOwnedAndBooked) {
+                return;
+            }
+        }
+
         List<Seat> lockedSeats = seatRepo.findByLockedBy_UserIdAndStatus(userId, SeatStatus.LOCKED);
-        if (lockedSeats.isEmpty()) throw new RuntimeException("No locked seats found.");
+        if (lockedSeats.isEmpty()) {
+            throw new IllegalStateException("No locked seats found to confirm for order " + orderId);
+        }
 
         List<String> seatNumbers = new ArrayList<>();
         List<Long> seatIds = new ArrayList<>();
@@ -280,7 +293,7 @@ public class SeatService {
 
         for (Seat seat : lockedSeats) {
             if (seat.getEvent().getStatus() == EventStatus.CANCELLED) {
-                throw new RuntimeException("This event has been cancelled. Order cannot be confirmed.");
+                throw new IllegalStateException("This event has been cancelled. Order cannot be confirmed.");
             }
             seat.setStatus(SeatStatus.BOOKED);
             seat.setOrderId(orderId);
@@ -292,7 +305,10 @@ public class SeatService {
         }
 
         seatRepo.saveAll(lockedSeats);
-        lockedSeats.stream().map(seat -> seat.getEvent().getEventId()).distinct().forEach(this::evictSeatMapCache);
+        lockedSeats.stream()
+                .map(seat -> seat.getEvent().getEventId())
+                .distinct()
+                .forEach(this::evictSeatMapCache);
 
         BulkNotificationMessageDto bulkEmailMsg = new BulkNotificationMessageDto(
                 user.getUserName(), user.getEmailId(), eventName, seatNumbers, seatIds, orderId
@@ -327,10 +343,9 @@ public class SeatService {
     }
 
     private void evictSeatMapCache(List<Long> eventIds) {
-        for (Long eventId : eventIds) {
-            if (eventId != null) {
-                stringRedisTemplate.delete(SEAT_MAP_CACHE_PREFIX + eventId);
-            }
-        }
+        eventIds.stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .forEach(this::evictSeatMapCache);
     }
 }

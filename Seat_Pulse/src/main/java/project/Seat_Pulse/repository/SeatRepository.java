@@ -94,4 +94,6 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
                AND s.lockedAt < :cutoff
             """)
     int releaseExpiredHoldsBefore(@Param("cutoff") java.time.LocalDateTime cutoff);
+
+    List<Seat> findByOrderId(String orderId);
 }

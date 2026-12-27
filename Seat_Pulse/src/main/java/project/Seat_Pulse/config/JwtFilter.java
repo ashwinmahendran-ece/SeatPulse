@@ -30,36 +30,42 @@ public class JwtFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain) throws ServletException, IOException {
 
-        try {
-            String authheader = request.getHeader("Authorization");
-            String token = null;
-            String username = null;
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7).trim();
+            if (!token.isEmpty()) {
+                try {
+                    if (tokenBlacklistService.isTokenBlacklisted(token)) {
+                        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        response.setContentType("application/json");
+                        response.getWriter().write("{\"error\":\"Token has been revoked. Please log in again.\"}");
+                        return;
+                    }
 
-            if (authheader != null && authheader.startsWith("Bearer ")) {
-                token = authheader.substring(7);
+                    String username = jwtService.extractUsername(token);
+                    if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+                        UserDetails userDetails = context
+                                .getBean(MyUserDetailsService.class)
+                                .loadUserByUsername(username);
 
-                if (tokenBlacklistService.isTokenBlacklisted(token)) {
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    response.getWriter().write("Token has been revoked. Please log in again.");
-                    return;
+                        if (jwtService.validateToken(token, userDetails)) {
+                            UsernamePasswordAuthenticationToken authToken =
+                                    new UsernamePasswordAuthenticationToken(
+                                            userDetails, null, userDetails.getAuthorities());
+                            authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                            SecurityContextHolder.getContext().setAuthentication(authToken);
+                        }
+                    }
+                } catch (Exception ex) {
+                    SecurityContextHolder.clearContext();
+                    System.out.println("JWT Validation Failed: " + ex.getMessage());
                 }
-
-                username = jwtService.extractUsername(token);
             }
-
-            if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails userDetails = context.getBean(MyUserDetailsService.class).loadUserByUsername(username);
-
-                if (jwtService.validateToken(token, userDetails)) {
-                    UsernamePasswordAuthenticationToken authtoken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-                    authtoken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authtoken);
-                }
-            }
-        } catch (Exception e) {
-            System.out.println("JWT Validation Failed: " + e.getMessage());
         }
 
         filterChain.doFilter(request, response);
