@@ -110,7 +110,7 @@ public class PaymentService {
         }
 
         String boundRecord = redisTemplate.opsForValue().get(ORDER_BIND_PREFIX + orderId);
-        User user = userRepository.findByEmailIdIgnoreCase(normalizedEmail)
+        User user = userRepository.findFirstByEmailIdIgnoreCase(normalizedEmail)
                 .orElseThrow(() -> new IllegalStateException("User not found for verified order: " + normalizedEmail));
         seatService.confirmOrder(orderId, paymentId, user.getUserId());
         if (boundRecord == null) {
